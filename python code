@@ -1,0 +1,51 @@
+"""URL Security Screener (CSC 212).
+Flags a URL if it contains "login" anywhere, or has an "@" before the first "/".
+The URL is only read as text, never opened.
+"""
+from automata.fa.nfa import NFA
+from automata.fa.dfa import DFA
+
+ALL = set("login@/x")   # x stands for any other character
+NO_AT_SLASH = set("loginx")
+
+
+def preprocess(url):
+    url = url.lower()
+    for prefix in ("https://", "http://"):
+        if url.startswith(prefix):
+            url = url[len(prefix):]
+    return "".join(c if c in "login@/" else "x" for c in url)
+
+
+nfa = NFA(
+    states={"q0", "a0", "a1", "a2", "a3", "a4", "a5", "b0", "b1"},
+    input_symbols=ALL,
+    transitions={
+        "q0": {"": {"a0", "b0"}},                       # lambda split
+        "a0": {**{c: {"a0"} for c in ALL}, "l": {"a0", "a1"}},
+        "a1": {"o": {"a2"}},
+        "a2": {"g": {"a3"}},
+        "a3": {"i": {"a4"}},
+        "a4": {"n": {"a5"}},
+        "a5": {c: {"a5"} for c in ALL},
+        "b0": {**{c: {"b0"} for c in NO_AT_SLASH}, "@": {"b1"}},
+        "b1": {c: {"b1"} for c in ALL},
+    },
+    initial_state="q0",
+    final_states={"a5", "b1"},
+)
+
+
+def is_risky(url):
+    return nfa.accepts_input(preprocess(url))
+
+
+if __name__ == "__main__":
+    while True:
+        url = input("Paste a link (or press Enter to quit): ").strip()
+        if not url:
+            break
+        if is_risky(url):
+            print("WARNING: this link has a warning sign. Do not click it.\n")
+        else:
+            print("No warning signs found. Still be careful.\n")
